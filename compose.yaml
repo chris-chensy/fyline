@@ -1,0 +1,28 @@
+services:
+  web:
+    build:
+      context: .
+      target: runtime
+    ports:
+      - "127.0.0.1:43123:3000"
+    environment:
+      WAREHOUSE_DRIVER: sqlite
+      SQLITE_PATH: /app/data/warehouse.sqlite
+    volumes:
+      - warehouse-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  warehouse-data:
