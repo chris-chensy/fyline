@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@databricks/sql": "3.0.0",
     "@univerjs/preset-sheets-core": "^1.4.0",
     "@univerjs/presets": "^1.4.0",
     "class-variance-authority": "^0.7.1",

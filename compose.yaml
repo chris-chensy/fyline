@@ -6,8 +6,13 @@ services:
     ports:
       - "127.0.0.1:43123:3000"
     environment:
-      WAREHOUSE_DRIVER: sqlite
-      SQLITE_PATH: /app/data/warehouse.sqlite
+      WAREHOUSE_DRIVER: ${WAREHOUSE_DRIVER:-sqlite}
+      SQLITE_PATH: ${SQLITE_PATH:-/app/data/warehouse.sqlite}
+      DATABRICKS_SERVER_HOSTNAME: ${DATABRICKS_SERVER_HOSTNAME:-}
+      DATABRICKS_HTTP_PATH: ${DATABRICKS_HTTP_PATH:-}
+      DATABRICKS_TOKEN: ${DATABRICKS_TOKEN:-}
+      DATABRICKS_CATALOG: ${DATABRICKS_CATALOG:-}
+      DATABRICKS_SCHEMA: ${DATABRICKS_SCHEMA:-}
     volumes:
       - warehouse-data:/app/data
     restart: unless-stopped

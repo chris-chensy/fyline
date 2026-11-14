@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
+  serverExternalPackages: ["@databricks/sql"],
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   turbopack: {
     rules: {

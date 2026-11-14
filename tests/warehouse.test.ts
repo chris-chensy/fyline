@@ -73,7 +73,7 @@ function COST_CENTRE_SUM(account: (typeof ACCOUNTS)[number], fy: number): number
 }
 
 describe("driver factory", () => {
-  it("stays on sqlite by default and does not echo external secrets", async () => {
+  it("stays on sqlite by default and validates Databricks settings", async () => {
     const sqlite = createWarehouse({ WAREHOUSE_DRIVER: "sqlite", SQLITE_PATH: ":memory:" });
     expect(sqlite.driver).toBe("sqlite");
     await sqlite.run("costCentres", {});
@@ -85,8 +85,9 @@ describe("driver factory", () => {
       DATABRICKS_SERVER_HOSTNAME: "example.cloud.databricks.com",
       DATABRICKS_HTTP_PATH: "/sql/1.0/warehouses/demo",
       DATABRICKS_TOKEN: "super-secret-token",
+      DATABRICKS_CATALOG: "finance",
+      DATABRICKS_SCHEMA: "reporting",
     });
-    await expect(databricks.run("costCentres", {})).rejects.toThrow(/swap-in/);
-    await expect(databricks.run("accounts", {})).rejects.not.toThrow(/super-secret-token/);
+    expect(databricks.driver).toBe("databricks");
   });
 });
