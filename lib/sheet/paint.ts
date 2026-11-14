@@ -5,6 +5,7 @@ import {
   columnFormula,
   FMT_AUD,
   FMT_PCT,
+  FIRST_LINE_ROW,
   LAST_VISIBLE_COL,
   sheetRow,
   SUBTITLE_ROW,
@@ -150,6 +151,30 @@ export function paintLines(sheet: SheetWriter, meta: LedgerMeta): void {
   });
 }
 
+export interface AccountSheetRow {
+  line: SheetLine & { accountCode: string };
+  row: number;
+}
+
+export function accountRows(sheet: Pick<SheetWriter, "getValue">, meta: Pick<LedgerMeta, "lines">): AccountSheetRow[] {
+  const linesByCode = new Map<string, SheetLine & { accountCode: string }>();
+  for (const line of meta.lines) {
+    if (line.kind !== "account" || typeof line.accountCode !== "string" || line.accountCode === "") continue;
+    const accountLine = { ...line, accountCode: line.accountCode };
+    linesByCode.set(accountLine.accountCode, accountLine);
+  }
+  const rows: AccountSheetRow[] = [];
+  for (let row = FIRST_LINE_ROW; row < FIRST_LINE_ROW + meta.lines.length; row += 1) {
+    const label = sheet.getValue(row, COL.label);
+    if (typeof label !== "string") continue;
+    const separator = label.indexOf("   ");
+    if (separator < 1) continue;
+    const line = linesByCode.get(label.slice(0, separator));
+    if (line) rows.push({ line, row });
+  }
+  return rows;
+}
+
 export function writeActuals(
   sheet: SheetWriter,
   meta: LedgerMeta,
@@ -157,29 +182,25 @@ export function writeActuals(
   monthIndex: number,
 ): void {
   const col = COL.monthStart + monthIndex;
-  meta.lines.forEach((line, index) => {
-    if (line.kind !== "account" || !line.accountCode) return;
+  for (const { line, row } of accountRows(sheet, meta)) {
     const amount = amounts.get(line.accountCode);
-    sheet.setValue(sheetRow(index), col, amount ?? 0);
-  });
+    sheet.setValue(row, col, amount ?? 0);
+  }
 }
 
 export function clearActuals(sheet: SheetWriter, meta: LedgerMeta, monthIndexes: number[]): void {
+  const rows = accountRows(sheet, meta);
   for (const monthIndex of monthIndexes) {
     const col = COL.monthStart + monthIndex;
-    meta.lines.forEach((line, index) => {
-      if (line.kind !== "account") return;
-      sheet.setValue(sheetRow(index), col, null);
-    });
+    for (const { row } of rows) sheet.setValue(row, col, null);
   }
 }
 
 export function writeBudgets(sheet: SheetWriter, meta: LedgerMeta, amounts: Map<string, number>): void {
-  meta.lines.forEach((line, index) => {
-    if (line.kind !== "account" || !line.accountCode) return;
+  for (const { line, row } of accountRows(sheet, meta)) {
     const amount = amounts.get(line.accountCode);
-    sheet.setValue(sheetRow(index), COL.budget, amount ?? null);
-  });
+    sheet.setValue(row, COL.budget, amount ?? null);
+  }
 }
 
 export function writeMeta(sheet: SheetWriter, meta: LedgerMeta): void {
@@ -197,13 +218,11 @@ export function readMeta(sheet: Pick<SheetWriter, "getValue">): LedgerMeta | nul
 }
 
 export function scanPopulatedMonths(sheet: Pick<SheetWriter, "getValue">, lines: SheetLine[]): number[] {
+  const rows = accountRows(sheet, { lines });
   const populated: number[] = [];
   for (let monthIndex = 0; monthIndex < MONTHS.length; monthIndex += 1) {
     const col = COL.monthStart + monthIndex;
-    const any = lines.some((line, index) => {
-      if (line.kind !== "account") return false;
-      return typeof sheet.getValue(sheetRow(index), col) === "number";
-    });
+    const any = rows.some(({ row }) => typeof sheet.getValue(row, col) === "number");
     if (any) populated.push(monthIndex);
   }
   return populated;

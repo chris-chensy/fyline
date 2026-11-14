@@ -3,6 +3,7 @@ import { isFavorable, numericAt, ytdAmount } from "@/lib/ledger/evaluate";
 import { COL, FIRST_LINE_ROW, monthIndexFromColumn, sheetRow } from "@/lib/ledger/grid";
 import type { LedgerMeta, SheetLine } from "@/lib/ledger/model";
 import {
+  accountRows,
   clearActuals,
   paintChrome,
   paintLines,
@@ -40,12 +41,14 @@ function costCentreFrom(value: unknown): string | null {
   return value;
 }
 
-function selectedAccounts(ctx: ActionContext): SheetLine[] {
+function selectedAccounts(ctx: ActionContext): { line: SheetLine; row: number }[] {
   if (!ctx.selection) return [];
-  const accounts: SheetLine[] = [];
+  const rowsByNumber = new Map<number, SheetLine>();
+  for (const { line, row } of accountRows(ctx.sheet, ctx.meta)) rowsByNumber.set(row, line);
+  const accounts: { line: SheetLine; row: number }[] = [];
   for (let row = ctx.selection.startRow; row <= ctx.selection.endRow; row += 1) {
-    const line = ctx.meta.lines[row - FIRST_LINE_ROW];
-    if (line?.kind === "account") accounts.push(line);
+    const line = rowsByNumber.get(row);
+    if (line) accounts.push({ line, row });
   }
   return accounts;
 }
@@ -128,28 +131,26 @@ export const refreshSelection: ActionHandler = async (ctx) => {
   if (months.length === 0 && !includeBudget) {
     throw new ActionError("Select a month column or the budget column.");
   }
-  const codes = new Set(accounts.map((account) => account.accountCode).filter(Boolean));
+  const codes = new Set(accounts.map(({ line }) => line.accountCode).filter(Boolean));
   if (months.length > 0) {
     const byMonth = await loadMonthMaps(ctx, ctx.meta.fy, ctx.meta.costCentre);
     for (const monthIndex of months) {
       const amounts = byMonth.get(monthIndex);
-      for (const account of accounts) {
-        const row = sheetRow(ctx.meta.lines.findIndex((line) => line.id === account.id));
+      for (const { line, row } of accounts) {
         const col = COL.monthStart + monthIndex;
         if (!amounts || amounts.size === 0) {
           ctx.sheet.setValue(row, col, null);
         } else {
-          ctx.sheet.setValue(row, col, amounts.get(account.accountCode ?? "") ?? 0);
+          ctx.sheet.setValue(row, col, amounts.get(line.accountCode ?? "") ?? 0);
         }
       }
     }
   }
   if (includeBudget) {
     const budgets = await loadBudgets(ctx, ctx.meta.fy, ctx.meta.costCentre);
-    for (const account of accounts) {
-      if (!account.accountCode || !codes.has(account.accountCode)) continue;
-      const row = sheetRow(ctx.meta.lines.findIndex((line) => line.id === account.id));
-      ctx.sheet.setValue(row, COL.budget, budgets.get(account.accountCode) ?? null);
+    for (const { line, row } of accounts) {
+      if (!line.accountCode || !codes.has(line.accountCode)) continue;
+      ctx.sheet.setValue(row, COL.budget, budgets.get(line.accountCode) ?? null);
     }
   }
   return { summary: `Refreshed ${accounts.length} account${accounts.length === 1 ? "" : "s"} from the warehouse.` };

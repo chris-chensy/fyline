@@ -90,6 +90,73 @@ describe("action registry", () => {
     expect(warehouse.calls[0]?.params).toMatchObject({ fy: 2027, calendarMonth: 7, costCentre: null });
   });
 
+  it("populates actuals and budgets by account code when model and sheet row orders differ", async () => {
+    const meta = createDefaultMeta();
+    const sheet = sheetWithTemplate(meta);
+    const lines = meta.lines.slice();
+    const productIndex = lines.findIndex((line) => line.accountCode === "4000");
+    const servicesIndex = lines.findIndex((line) => line.accountCode === "4100");
+    [lines[productIndex], lines[servicesIndex]] = [lines[servicesIndex], lines[productIndex]];
+    const reorderedMeta = { ...meta, lines };
+    let refreshed = false;
+    const warehouse = new FakeWarehouse((name) => {
+      if (name === "monthlyAmounts") {
+        return [
+          { accountCode: "4000", calendarYear: 2026, calendarMonth: 7, amount: refreshed ? 55 : 50 },
+          { accountCode: "4100", calendarYear: 2026, calendarMonth: 7, amount: 80 },
+        ];
+      }
+      if (name === "annualBudgets") {
+        return [
+          { accountCode: "4000", amount: 500 },
+          { accountCode: "4100", amount: 800 },
+        ];
+      }
+      return [];
+    });
+
+    await runRegisteredAction(
+      "populateFullYear",
+      {
+        sheet,
+        selection: null,
+        params: {},
+        warehouse,
+        meta: reorderedMeta,
+        costCentres: centres,
+      },
+      sessionCounter(),
+    );
+
+    const productRow = sheetRow(meta.lines.findIndex((line) => line.accountCode === "4000"));
+    const servicesRow = sheetRow(meta.lines.findIndex((line) => line.accountCode === "4100"));
+    expect(sheet.getValue(productRow, COL.monthStart)).toBe(50);
+    expect(sheet.getValue(servicesRow, COL.monthStart)).toBe(80);
+    expect(sheet.getValue(productRow, COL.budget)).toBe(500);
+    expect(sheet.getValue(servicesRow, COL.budget)).toBe(800);
+
+    refreshed = true;
+    await runRegisteredAction(
+      "refreshSelection",
+      {
+        sheet,
+        selection: {
+          startRow: productRow,
+          endRow: productRow,
+          startColumn: COL.monthStart,
+          endColumn: COL.monthStart,
+        },
+        params: {},
+        warehouse,
+        meta: reorderedMeta,
+        costCentres: centres,
+      },
+      sessionCounter(),
+    );
+    expect(sheet.getValue(productRow, COL.monthStart)).toBe(55);
+    expect(sheet.getValue(servicesRow, COL.monthStart)).toBe(80);
+  });
+
   it("clears a populated month and drops the tick", async () => {
     const meta = createDefaultMeta();
     const sheet = sheetWithTemplate(meta);
